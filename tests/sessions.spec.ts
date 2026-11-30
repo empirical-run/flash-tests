@@ -103,9 +103,11 @@ test.describe("Sessions Tests", () => {
       const toolOutput = await getToolOutput(page);
       await expect(toolOutput).toContainText("Tool use_computer was aborted");
 
-      const continuationFinished = waitForAgentToFinish(page, 120000);
+      // Await the send before waiting: an expect running concurrently with
+      // the Fill/Send actions can stay stuck behind the shared "Needs your
+      // input" toast locator handler, even while Stop is visible.
       await sendMessage(page, "continue");
-      await continuationFinished;
+      await waitForAgentToFinish(page, 120000);
       const continuation = page
         .locator('[data-slot="message-scroller-item"]')
         .filter({ has: page.getByText("continue", { exact: true }) })
