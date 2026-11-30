@@ -80,23 +80,25 @@ type SlackBlock = {
 export type SlackBotMessage = SlackMessage & { blocks?: SlackBlock[] };
 
 /**
- * Returns the web URL of the Empirical session linked from a bot reply.
- * The link is a mrkdwn `<url|session #id>` in the reply's context block.
+ * Returns the session link from a bot reply. The link is not in `text`: it is
+ * the `<url|session #id>` mrkdwn in the reply's last block, a context block.
+ * Its host is whichever preview last deployed the API, so callers should
+ * re-home it (toDashboardUrl) before opening it.
  */
-export function getSessionLinkFromReply(reply: SlackBotMessage): string {
-  const contextTexts = (reply.blocks ?? [])
-    .filter((block) => block.type === "context")
-    .flatMap((block) => block.elements ?? [])
-    .map((element) => element.text ?? "");
-  const link = contextTexts
-    .map((text) =>
-      text.match(/<(https?:\/\/[^|>]+\/sessions\/(\d+))\|session #\2>/),
-    )
-    .find((match) => match !== null);
+export function getSessionLinkFromReply(reply: SlackBotMessage): {
+  url: string;
+  sessionId: string;
+} {
+  const lastBlock = reply.blocks?.at(-1);
+  expect(lastBlock?.type, "last block of the bot reply").toBe("context");
+  const mrkdwn = lastBlock!.elements?.find((e) => e.type === "mrkdwn")?.text;
+  const link = mrkdwn?.match(
+    /<(https?:\/\/[^|>]+\/sessions\/(\d+))\|session #\2>/,
+  );
   if (!link) {
     throw new Error(
-      `Bot reply has no "session #<id>" link in a context block: ${JSON.stringify(reply.blocks)}`,
+      `Bot reply's context block has no "session #<id>" link: ${JSON.stringify(lastBlock)}`,
     );
   }
-  return link[1];
+  return { url: link[1], sessionId: link[2] };
 }

@@ -7,7 +7,7 @@ import {
   getSlackWorldThreadReplies,
   postSlackWorldMessage,
 } from "../pages/slack-world";
-import { getDashboardBaseUrl, isPreviewEnvironment } from "../pages/urls";
+import { isPreviewEnvironment, toDashboardUrl } from "../pages/urls";
 
 test.skip(
   () => !isPreviewEnvironment(),
@@ -47,13 +47,13 @@ test("Empirical Slack bot replies in thread when mentioned", async ({
     )
     .toBe(true);
 
-  // The reply links to the session on the web UI of this deployment.
-  const sessionUrl = getSessionLinkFromReply(botReply!);
-  expect(new URL(sessionUrl).origin).toBe(
-    new URL(getDashboardBaseUrl()).origin,
+  // The reply links to its session. The link's host is whichever preview last
+  // deployed the API, so open the same path on the dashboard under test.
+  const sessionLink = getSessionLinkFromReply(botReply!);
+  await page.goto(toDashboardUrl(sessionLink.url));
+  await expect(page).toHaveURL(
+    new RegExp(`/sessions/${sessionLink.sessionId}(?:[/?#]|$)`),
   );
-
-  await page.goto(sessionUrl);
   trackCurrentSession(page);
   // The session shows alice's Slack message as the first user message.
   const userMessages = page.locator('[data-slot="message"][data-align="end"]');
