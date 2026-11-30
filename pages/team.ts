@@ -16,17 +16,31 @@ export async function loginAsInviter(page: Page): Promise<CurrentUser> {
   return inviter;
 }
 
-/** Opens Settings → Team and returns the org it manages. */
+/**
+ * Opens Settings → Team and returns the org it manages. Waits for the pending
+ * invite list to load: an invite sent while that first GET is in flight can be
+ * dropped from the list (known app race, rule 6152).
+ */
 export async function openTeamSettings(page: Page): Promise<TeamOrg> {
   const orgLoaded = page.waitForResponse(
     (response) =>
       /\/api\/projects\/\d+\/org$/.test(new URL(response.url()).pathname) &&
       response.ok(),
   );
+  const invitesLoaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      /\/api\/orgs\/\d+\/invites$/.test(new URL(response.url()).pathname) &&
+      response.ok(),
+  );
   await navigateToSettings(page, "Team");
   const {
     data: { org },
   } = await (await orgLoaded).json();
+  const invitesResponse = await invitesLoaded;
+  expect(new URL(invitesResponse.url()).pathname).toBe(
+    `/api/orgs/${org.id}/invites`,
+  );
   await expect(
     page.getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
