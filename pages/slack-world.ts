@@ -70,3 +70,33 @@ export async function getSlackWorldThreadReplies(
   expect(result.ok, `conversations.replies error: ${result.error}`).toBe(true);
   return result.messages ?? [];
 }
+
+type SlackBlock = {
+  type: string;
+  text?: { text?: string };
+  elements?: { type: string; text?: string }[];
+};
+
+export type SlackBotMessage = SlackMessage & { blocks?: SlackBlock[] };
+
+/**
+ * Returns the web URL of the Empirical session linked from a bot reply.
+ * The link is a mrkdwn `<url|session #id>` in the reply's context block.
+ */
+export function getSessionLinkFromReply(reply: SlackBotMessage): string {
+  const contextTexts = (reply.blocks ?? [])
+    .filter((block) => block.type === "context")
+    .flatMap((block) => block.elements ?? [])
+    .map((element) => element.text ?? "");
+  const link = contextTexts
+    .map((text) =>
+      text.match(/<(https?:\/\/[^|>]+\/sessions\/(\d+))\|session #\2>/),
+    )
+    .find((match) => match !== null);
+  if (!link) {
+    throw new Error(
+      `Bot reply has no "session #<id>" link in a context block: ${JSON.stringify(reply.blocks)}`,
+    );
+  }
+  return link[1];
+}
