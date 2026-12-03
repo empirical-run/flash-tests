@@ -10,7 +10,7 @@ import { deleteWebhookByToken } from "../pages/webhooks";
 test.describe("Webhooks", () => {
   test("Add new webhook, run test webhook, and assert it", async ({ page }) => {
     // Generate a unique inbox webhook URL for this test
-    const webhookUrl = await getWebhookUrl({ provider: "inbox" });
+    const webhookUrl = await getWebhookUrl();
 
     await navigateToSettings(page, "Webhooks");
     await expect(
