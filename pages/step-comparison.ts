@@ -282,8 +282,10 @@ export async function verifyLastSuccessfulRun(
     .click();
   await expect(fillHeading).toBeVisible();
   await expect(
-    comparison.getByRole("figure", { name: /^Did not run First run/ }),
-  ).toContainText("Step did not run");
+    comparison
+      .getByRole("figure", { name: /^Did not run First run/ })
+      .getByRole("status", { name: "Not reached", exact: true }),
+  ).toHaveText("Not reached");
   await expect(
     comparison.getByRole("img", {
       name: "Page after this step in First run",
