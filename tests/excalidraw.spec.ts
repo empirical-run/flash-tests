@@ -35,7 +35,7 @@ test.describe("Excalidraw", () => {
     await page.mouse.click(100, 100);
 
     // 5. Click "Share", get a new link, and open the page in a new tab
-    await page.getByRole("button", { name: "Live collaboration..." }).click();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
 
     // Click on "Start session" to create a live collaboration session (generates a shareable URL)
     await page.getByRole("button", { name: "Start session" }).click();
