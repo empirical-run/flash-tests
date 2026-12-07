@@ -114,7 +114,7 @@ export async function mergeEnvironmentsYamlChange(
           }
           if (response.status() === 405) return "pending";
           const errorText = await response.text();
-          if (response.status() === 409 && /behind/.test(errorText)) {
+          if (response.status() === 409 && /commits? behind/.test(errorText)) {
             await updatePullRequestBranch(page, pr.number, buildUrl);
             return "behind base";
           }
