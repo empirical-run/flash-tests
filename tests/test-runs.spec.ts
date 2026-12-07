@@ -681,7 +681,9 @@ test.describe("Test Runs Page", () => {
       (response) =>
         response.url().includes("/api/test-runs") &&
         response.request().method() === "PUT",
-      { timeout: 30000 },
+      // The merge-conflict trigger answers only after the merge attempt, which
+      // normally takes 24-30s, so 30s left no headroom.
+      { timeout: 60000 },
     );
 
     // Trigger the test run via UI (which will be intercepted and modified)
