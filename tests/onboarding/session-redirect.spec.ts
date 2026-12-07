@@ -69,7 +69,16 @@ test.describe("Session Redirect After Login", () => {
     await page.goto(redirectSession.path);
     await expect(page).toHaveURL(/login/);
     await loginWithPassword(page);
-    await expect(page).toHaveURL(redirectSession.path);
+    // The app may canonicalize /sessions/<id> to the project-scoped
+    // /lorem-ipsum/sessions/<id> right after landing; accept only those two shapes
+    // on this attempt's origin.
+    const expectedOrigin = new URL(baseURL!).origin;
+    const sessionPath = new RegExp(
+      `^(/lorem-ipsum)?/sessions/${redirectSession.id}$`,
+    );
+    await expect(page).toHaveURL(
+      (url) => url.origin === expectedOrigin && sessionPath.test(url.pathname),
+    );
 
     // Prove this is the created session, not just a matching URL or app shell.
     await expect(
