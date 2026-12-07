@@ -4,6 +4,7 @@ import {
   createBranchFromStaging,
   createPullRequest,
   deleteBranch,
+  updatePullRequestBranch,
 } from "./github";
 
 const REPO = "empirical-run/lorem-ipsum-tests";
@@ -92,6 +93,8 @@ export async function mergeEnvironmentsYamlChange(
     openPrNumber = pr.number;
 
     // GitHub can still be calculating mergeability immediately after PR creation.
+    // Other tests merge into staging too; the proxy refuses a PR that is behind
+    // its base (409), so bring staging into the branch and try again.
     await expect
       .poll(
         async () => {
@@ -110,11 +113,16 @@ export async function mergeEnvironmentsYamlChange(
             return "merged";
           }
           if (response.status() === 405) return "pending";
+          const errorText = await response.text();
+          if (response.status() === 409 && /behind/.test(errorText)) {
+            await updatePullRequestBranch(page, pr.number, buildUrl);
+            return "behind base";
+          }
           throw new Error(
-            `Failed to merge environments PR #${pr.number}: ${response.status()} - ${await response.text()}`,
+            `Failed to merge environments PR #${pr.number}: ${response.status()} - ${errorText}`,
           );
         },
-        { intervals: [1000, 2000, 3000], timeout: 30000 },
+        { intervals: [1000, 2000, 3000], timeout: 60000 },
       )
       .toBe("merged");
   } finally {

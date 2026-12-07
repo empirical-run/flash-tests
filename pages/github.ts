@@ -406,3 +406,33 @@ export async function compareBranches(
 
   return await response.json();
 }
+
+/**
+ * Merges the base branch into a PR's head branch (GitHub "Update branch").
+ * The dashboard proxy refuses to merge a PR that is behind its base, so
+ * fixtures that merge into a shared branch call this when another test moved
+ * the base in the meantime. GitHub applies the update asynchronously (202).
+ *
+ * @param page The Playwright page object
+ * @param pullNumber The PR number in lorem-ipsum-tests
+ * @param buildUrl The build URL (defaults to the configured dashboard base URL)
+ */
+export async function updatePullRequestBranch(
+  page: Page,
+  pullNumber: number,
+  buildUrl?: string,
+): Promise<void> {
+  const response = await githubProxyRequest(
+    page,
+    {
+      method: "PUT",
+      url: `/repos/empirical-run/lorem-ipsum-tests/pulls/${pullNumber}/update-branch`,
+    },
+    buildUrl,
+  );
+  if (!response.ok()) {
+    throw new Error(
+      `Failed to update PR #${pullNumber} branch: ${response.status()} - ${await response.text()}`,
+    );
+  }
+}
