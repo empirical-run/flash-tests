@@ -53,6 +53,7 @@ export const test = base.extend<OrgMembersFixture>({
       return clients.map((client) => client.getAddress());
     });
 
+    // Nothing to remove if the test never called seedOrgMembers.
     if (orgId === undefined || owned.length === 0) return;
     const { page: cleanupPage } =
       await customContextPageProvider(contextOptions);

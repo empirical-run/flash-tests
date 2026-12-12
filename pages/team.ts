@@ -1,8 +1,8 @@
 import { expect, Page } from "@playwright/test";
+import { EmailClient } from "@empiricalrun/playwright-utils";
 import { expectHomeLoaded } from "./home";
 import { loginWithPassword } from "./login";
 import { navigateToSettings } from "./settings";
-import { EmailClient } from "@empiricalrun/playwright-utils";
 import { confirmSignupFromEmail, submitPasswordSignup } from "./signup";
 import { getDashboardBaseUrl } from "./urls";
 import { CurrentUser, getCurrentUser } from "./users";
