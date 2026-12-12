@@ -1,7 +1,10 @@
 import { expect, Page } from "@playwright/test";
+import { EmailClient } from "@empiricalrun/playwright-utils";
 import { expectHomeLoaded } from "./home";
 import { loginWithPassword } from "./login";
 import { navigateToSettings } from "./settings";
+import { confirmSignupFromEmail, submitPasswordSignup } from "./signup";
+import { getDashboardBaseUrl } from "./urls";
 import { CurrentUser, getCurrentUser } from "./users";
 
 export type TeamOrg = { id: number; name: string };
@@ -104,8 +107,6 @@ export async function cleanupInvitedTeamMember(
     /^org-invite-[a-f0-9-]+\+noautojoin@empiricalrun\.email$/,
   );
   const invitesUrl = `/api/orgs/${orgId}/invites`;
-  const membersUrl = `/api/orgs/${orgId}/members`;
-  const searchUrl = `${membersUrl}?page=1&per_page=10&search=${encodeURIComponent(email)}`;
 
   const invitesResponse = await page.request.get(invitesUrl);
   expect(invitesResponse.ok()).toBeTruthy();
@@ -118,6 +119,32 @@ export async function cleanupInvitedTeamMember(
     const response = await page.request.delete(`${invitesUrl}/${invite.id}`);
     expect(response.ok()).toBeTruthy();
   }
+
+  // Fresh readbacks prove cleanup rather than trusting deletion acknowledgements.
+  const invitesReadback = await page.request.get(invitesUrl);
+  expect(invitesReadback.ok()).toBeTruthy();
+  const {
+    data: { invites: remainingInvites },
+  }: { data: { invites: Invite[] } } = await invitesReadback.json();
+  expect(
+    remainingInvites.filter(
+      (item) => item.email === email && item.status === "pending",
+    ),
+  ).toEqual([]);
+  await removeOwnedOrgMember(page, orgId, email);
+}
+
+/**
+ * Removes one exact-email member the caller owns (if it joined), then proves
+ * absence with a fresh search readback. Uses the signed-in page's session.
+ */
+export async function removeOwnedOrgMember(
+  page: Page,
+  orgId: number,
+  email: string,
+) {
+  const membersUrl = `/api/orgs/${orgId}/members`;
+  const searchUrl = `${membersUrl}?page=1&per_page=10&search=${encodeURIComponent(email)}`;
 
   const membersResponse = await page.request.get(searchUrl);
   expect(membersResponse.ok()).toBeTruthy();
@@ -135,18 +162,37 @@ export async function cleanupInvitedTeamMember(
     expect(response.ok()).toBeTruthy();
   }
 
-  // Fresh readbacks prove cleanup rather than trusting deletion acknowledgements.
-  const invitesReadback = await page.request.get(invitesUrl);
-  expect(invitesReadback.ok()).toBeTruthy();
-  const {
-    data: { invites: remainingInvites },
-  }: { data: { invites: Invite[] } } = await invitesReadback.json();
-  expect(
-    remainingInvites.filter(
-      (item) => item.email === email && item.status === "pending",
-    ),
-  ).toEqual([]);
   const membersReadback = await page.request.get(searchUrl);
   expect(membersReadback.ok()).toBeTruthy();
   expect((await membersReadback.json()).pagination.total).toBe(0);
+}
+
+/** The org that owns the Lorem Ipsum project. */
+export async function getProjectOrgId(page: Page): Promise<number> {
+  const response = await page.request.get(
+    `${getDashboardBaseUrl()}/api/projects/${process.env.LOREM_IPSUM_PROJECT_ID}/org`,
+  );
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()).data.org.id;
+}
+
+/**
+ * Signs up a fresh user in its own unauthenticated context. The org auto-joins
+ * its email domain (empiricalrun.email), so the user becomes a member.
+ */
+export async function signUpDomainMember(
+  page: Page,
+  client: EmailClient,
+  orgId: number,
+) {
+  const email = client.getAddress();
+  expect(email).toMatch(/^team-search-[a-f0-9-]+@empiricalrun\.email$/);
+  await page.goto(`${getDashboardBaseUrl()}/signup`);
+  const submittedAt = await submitPasswordSignup(
+    page,
+    email,
+    "TestPassword123!",
+  );
+  await confirmSignupFromEmail(page, client, email, submittedAt);
+  expect((await getCurrentUser(page)).org_ids).toContain(orgId);
 }
