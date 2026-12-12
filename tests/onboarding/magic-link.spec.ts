@@ -1,4 +1,4 @@
-import { test, expect } from "../../lib/fixtures";
+import { test, expect } from "../../lib/fixtures/org-members";
 import { expectHomeLoaded } from "../../pages/home";
 import { EmailClient, loginToGoogle } from "@empiricalrun/playwright-utils";
 import { getDashboardBaseUrl } from "../../pages/urls";
@@ -134,7 +134,13 @@ test.describe("Magic Link Login", () => {
   test("can search for members in Team settings as newly signed up user", async ({
     page,
     context,
+    seedOrgMembers,
   }) => {
+    // The truncation hint needs more than 10 members. Other runs' signups come
+    // and go, so own enough: 9 seeded members + this newly signed up user +
+    // the automation-test@example.com fixture = 11.
+    const seededMembers = await seedOrgMembers(9);
+
     // Restore auth cookies from the magic link login
     await context.addCookies(authCookies);
 
@@ -169,6 +175,12 @@ test.describe("Magic Link Login", () => {
     // Search for the newly signed up user's own email — it should appear in results
     await searchBox.fill(unregisteredEmail);
     await expect(page.getByText(unregisteredEmail).first()).toBeVisible();
+
+    // A seeded member is findable by its exact email too
+    await searchBox.fill(seededMembers[0]);
+    await expect(
+      page.getByText(seededMembers[0], { exact: true }).first(),
+    ).toBeVisible();
   });
 });
 
