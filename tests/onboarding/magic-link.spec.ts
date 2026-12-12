@@ -1,6 +1,11 @@
 import { test, expect } from "../../lib/fixtures/org-members";
 import { expectHomeLoaded } from "../../pages/home";
 import { EmailClient, loginToGoogle } from "@empiricalrun/playwright-utils";
+import {
+  getProjectOrgId,
+  loginAsInviter,
+  removeOwnedOrgMember,
+} from "../../pages/team";
 import { getDashboardBaseUrl } from "../../pages/urls";
 
 test.describe("Magic Link Login", () => {
@@ -17,6 +22,23 @@ test.describe("Magic Link Login", () => {
     domain: string;
     path: string;
   }> = [];
+
+  // The magic-link signup auto-joins the Lorem Ipsum org by email domain.
+  // Remove exactly that user (if it joined), as the automation user.
+  test.afterAll(async ({ browser }) => {
+    if (!unregisteredEmail) return;
+    const context = await browser.newContext({
+      baseURL: getDashboardBaseUrl(),
+    });
+    const page = await context.newPage();
+    await loginAsInviter(page);
+    await removeOwnedOrgMember(
+      page,
+      await getProjectOrgId(page),
+      unregisteredEmail,
+    );
+    await context.close();
+  });
 
   test("can request magic link for unregistered email", async ({
     page,
