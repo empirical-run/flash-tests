@@ -301,7 +301,9 @@ test.describe("Tool Execution Tests", () => {
     // The behavior under test is the user-facing result: a pushed commit card for
     // the branch whose diff shows the renamed test. How the agent edits is not
     // part of the contract.
-    const modifyMessage = `Create branch ${branchName}, read login.spec.ts to check its contents, change the test name from "click login button and input dummy email" to "playwright page accepts dummy email", then commit and push the change to origin on that branch.`;
+    // The agent adds its own "-session-<id>" suffix to new branches unless told
+    // otherwise, and the commit card then names that branch instead of this one.
+    const modifyMessage = `Create branch ${branchName} (use exactly this name, without a -session suffix), read login.spec.ts to check its contents, change the test name from "click login button and input dummy email" to "playwright page accepts dummy email", then commit and push the change to origin on that branch.`;
     await getNewSessionPromptInput(page).fill(modifyMessage);
 
     await page.getByRole("button", { name: "Create" }).click();
