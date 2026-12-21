@@ -89,8 +89,16 @@ export async function completeTestSubscriptionCheckout(page: Page) {
   await expect(cardNumber.or(cardMethod).first()).toBeVisible();
   // The radio is an accordion header whose aria-checked updates after the
   // click, so click() it (check() fails) and only when it is still collapsed.
-  if ((await cardMethod.isVisible()) && !(await cardMethod.isChecked())) {
-    await cardMethod.click();
+  // Dodo's Apple Pay / Google Pay buttons can render above the form just as
+  // the click lands, pushing the radio ~100px down so the click hits the
+  // Email area instead; re-click until the card fields actually open.
+  if (await cardMethod.isVisible()) {
+    await expect(async () => {
+      if (!(await cardMethod.isChecked())) {
+        await cardMethod.click();
+      }
+      await expect(cardNumber).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
   }
   await cardNumber.fill("4242424242424242");
   const expiryYear = String(new Date().getUTCFullYear() + 3).slice(-2);
