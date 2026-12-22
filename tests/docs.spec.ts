@@ -17,7 +17,7 @@ test.describe("Public documentation", () => {
     await searchInput.fill("list snoozes");
     await page
       .getByRole("option", {
-        name: "GET List snoozes API Reference Snoozes",
+        name: "GET List snoozes Snoozes",
         exact: true,
       })
       .click();
