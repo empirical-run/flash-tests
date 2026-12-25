@@ -1,19 +1,21 @@
-import { randomUUID } from "node:crypto";
-import { EmailClient } from "@empiricalrun/playwright-utils";
 import {
+  cleanupInvitedTeamMember,
+  createInviteeInbox,
   getProjectOrgId,
+  inviteTeamMember,
   loginAsInviter,
-  removeOwnedOrgMember,
-  signUpDomainMember,
+  openTeamSettings,
+  signUpInvitedMember,
 } from "../../pages/team";
 import { getDashboardBaseUrl } from "../../pages/urls";
 import { test as base, expect } from "./index";
 
 type OrgMembersFixture = {
   /**
-   * Signs up `count` fresh `team-search-<uuid>@empiricalrun.email` users in
-   * parallel. The Lorem Ipsum org auto-joins that email domain, so each one
-   * becomes a member this test owns. Teardown removes exactly these emails.
+   * Invites `count` fresh `org-invite-<uuid>+noautojoin@empiricalrun.email`
+   * users into the Lorem Ipsum org, then signs them up in parallel, so each
+   * one becomes a member this test owns. Teardown revokes/removes exactly
+   * these emails.
    */
   seedOrgMembers: (count: number) => Promise<string[]>;
 };
@@ -31,23 +33,21 @@ export const test = base.extend<OrgMembersFixture>({
       const { page: inviterPage } =
         await customContextPageProvider(contextOptions);
       await loginAsInviter(inviterPage);
-      orgId = await getProjectOrgId(inviterPage);
-      const memberOrgId = orgId;
+      const org = await openTeamSettings(inviterPage);
+      expect(org.id).toBe(await getProjectOrgId(inviterPage));
+      orgId = org.id;
+      const memberOrgId = org.id;
 
-      const clients = Array.from(
-        { length: count },
-        () =>
-          new EmailClient({
-            provider: "inbox",
-            emailId: `team-search-${randomUUID()}`,
-          }),
-      );
-      // Track before signing up, so a partial failure still gets cleaned up.
+      const clients = Array.from({ length: count }, () => createInviteeInbox());
+      // Track before inviting, so a partial failure still gets cleaned up.
       owned.push(...clients.map((client) => client.getAddress()));
+      for (const client of clients) {
+        await inviteTeamMember(inviterPage, client.getAddress());
+      }
       await Promise.all(
         clients.map(async (client) => {
           const { page } = await customContextPageProvider(contextOptions);
-          await signUpDomainMember(page, client, memberOrgId);
+          await signUpInvitedMember(page, client, memberOrgId);
         }),
       );
       return clients.map((client) => client.getAddress());
@@ -59,7 +59,7 @@ export const test = base.extend<OrgMembersFixture>({
       await customContextPageProvider(contextOptions);
     await loginAsInviter(cleanupPage);
     for (const email of owned) {
-      await removeOwnedOrgMember(cleanupPage, orgId, email);
+      await cleanupInvitedTeamMember(cleanupPage, orgId, email);
     }
   },
 });

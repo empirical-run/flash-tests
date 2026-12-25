@@ -2,9 +2,12 @@ import { test, expect } from "../../lib/fixtures/org-members";
 import { expectHomeLoaded } from "../../pages/home";
 import { EmailClient, loginToGoogle } from "@empiricalrun/playwright-utils";
 import {
+  cleanupInvitedTeamMember,
+  createInviteeInbox,
   getProjectOrgId,
+  inviteTeamMember,
   loginAsInviter,
-  removeOwnedOrgMember,
+  openTeamSettings,
 } from "../../pages/team";
 import { getDashboardBaseUrl } from "../../pages/urls";
 
@@ -13,6 +16,7 @@ test.describe("Magic Link Login", () => {
 
   let client: EmailClient;
   let unregisteredEmail: string;
+  let magicLinkRequestedAt: Date;
   let magicLinkUrl: string;
   let returnToCookie:
     { name: string; value: string; domain: string; path: string } | undefined;
@@ -23,8 +27,8 @@ test.describe("Magic Link Login", () => {
     path: string;
   }> = [];
 
-  // The magic-link signup auto-joins the Lorem Ipsum org by email domain.
-  // Remove exactly that user (if it joined), as the automation user.
+  // The magic-link signup joins the Lorem Ipsum org through an invite.
+  // Revoke/remove exactly that user (if invited or joined), as the automation user.
   test.afterAll(async ({ browser }) => {
     if (!unregisteredEmail) return;
     const context = await browser.newContext({
@@ -32,7 +36,7 @@ test.describe("Magic Link Login", () => {
     });
     const page = await context.newPage();
     await loginAsInviter(page);
-    await removeOwnedOrgMember(
+    await cleanupInvitedTeamMember(
       page,
       await getProjectOrgId(page),
       unregisteredEmail,
@@ -43,10 +47,24 @@ test.describe("Magic Link Login", () => {
   test("can request magic link for unregistered email", async ({
     page,
     context,
+    customContextPageProvider,
   }) => {
     // Create a dynamic email for testing unregistered user scenario
-    client = new EmailClient({ provider: "inbox" });
+    client = createInviteeInbox();
     unregisteredEmail = client.getAddress();
+
+    // Invite the email into the Lorem Ipsum org first, from a separate inviter
+    // context. The app treats empiricalrun.email as a public email provider,
+    // so membership has to come from an invite, not domain auto-join. The
+    // email stays unregistered until the magic link is confirmed.
+    const { page: inviterPage } = await customContextPageProvider({
+      storageState: undefined,
+      baseURL: getDashboardBaseUrl(),
+    });
+    await loginAsInviter(inviterPage);
+    const org = await openTeamSettings(inviterPage);
+    expect(org.id).toBe(await getProjectOrgId(inviterPage));
+    await inviteTeamMember(inviterPage, unregisteredEmail);
 
     // Navigate to a protected page (test run detail page)
     // Use different test run IDs based on environment
@@ -57,6 +75,8 @@ test.describe("Magic Link Login", () => {
     // Enter the unregistered email address and request magic link
     await page.getByRole("textbox", { name: /email/i }).fill(unregisteredEmail);
     await page.getByRole("button", { name: "Continue" }).click();
+    // The inbox also received the invite; only mail after this is the magic link.
+    magicLinkRequestedAt = new Date();
     await page.getByRole("button", { name: "Send magic link" }).click();
 
     // Assert that the success message is visible
@@ -86,7 +106,9 @@ test.describe("Magic Link Login", () => {
 
   test("receives magic link email for unregistered user", async ({}) => {
     // Wait for the magic link email
-    const email = await client.waitForEmail();
+    const email = await client.waitForEmail({
+      receivedAfter: magicLinkRequestedAt,
+    });
 
     // Verify email was received
     expect(email).toBeTruthy();

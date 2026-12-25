@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, Page } from "@playwright/test";
 import { EmailClient } from "@empiricalrun/playwright-utils";
 import { expectHomeLoaded } from "./home";
@@ -177,16 +178,31 @@ export async function getProjectOrgId(page: Page): Promise<number> {
 }
 
 /**
- * Signs up a fresh user in its own unauthenticated context. The org auto-joins
- * its email domain (empiricalrun.email), so the user becomes a member.
+ * A fresh `org-invite-<uuid>+noautojoin@empiricalrun.email` inbox, retaining
+ * the exact plus address. Construct it before any email is sent to it.
+ * Org membership must come from an invite: the app treats empiricalrun.email
+ * as a public email provider, which can't be used for domain auto-join.
  */
-export async function signUpDomainMember(
+export function createInviteeInbox(): EmailClient {
+  return new EmailClient({
+    provider: "inbox",
+    emailId: `org-invite-${randomUUID()}+noautojoin`,
+  });
+}
+
+/**
+ * Signs up an already invited user in its own unauthenticated context and
+ * proves the invite made them a member of the org.
+ */
+export async function signUpInvitedMember(
   page: Page,
   client: EmailClient,
   orgId: number,
 ) {
   const email = client.getAddress();
-  expect(email).toMatch(/^team-search-[a-f0-9-]+@empiricalrun\.email$/);
+  expect(email).toMatch(
+    /^org-invite-[a-f0-9-]+\+noautojoin@empiricalrun\.email$/,
+  );
   await page.goto(`${getDashboardBaseUrl()}/signup`);
   const submittedAt = await submitPasswordSignup(
     page,

@@ -1,66 +1,63 @@
-import { test, expect } from "../../lib/fixtures";
+import { test, expect } from "../../lib/fixtures/org-invite";
 import { EmailClient } from "@empiricalrun/playwright-utils";
 import { getDashboardBaseUrl } from "../../pages/urls";
 import { clickPasswordLoginButton } from "../../pages/login";
 import { expectSessionCreationViewReady } from "../../pages/session-creation-view";
+import {
+  confirmSignupFromEmail,
+  submitPasswordSignup,
+} from "../../pages/signup";
+import {
+  inviteTeamMember,
+  loginAsInviter,
+  openTeamSettings,
+} from "../../pages/team";
 
 const signupPassword = "TestPassword123!";
 
 test.describe("Signup with Password", () => {
   test("signs up with a password, confirms email, and can log in", async ({
     page,
-    context,
+    customContextPageProvider,
+    invitationFixture,
   }) => {
-    // Create a dynamic email for a brand new sign-up. The client must be created
-    // before the app sends the email so waitForEmail (which only picks up mail
-    // received after creation) sees the confirmation message.
-    const client = new EmailClient({ provider: "inbox" });
-    const signupEmail = client.getAddress();
+    // The new user joins the Lorem Ipsum org through an invite: the app treats
+    // empiricalrun.email as a public email provider, so there is no domain
+    // auto-join. Without an org, signup lands on onboarding instead.
+    const { client, email: signupEmail } = invitationFixture;
+    await loginAsInviter(page);
+    const org = await openTeamSettings(page);
+    invitationFixture.orgId = org.id;
+    await inviteTeamMember(page, signupEmail);
 
-    // Sign up directly on the /signup page with email + password
-    await page.goto("/signup");
-    await page.getByRole("textbox", { name: "Email" }).fill(signupEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("textbox", { name: "Password" }).fill(signupPassword);
-    await page.getByRole("button", { name: "Create account" }).click();
-
-    // The app tells the user to confirm via the email that was just sent
-    await expect(
-      page.getByText(
-        `We sent a confirmation link to ${signupEmail}. Click the link in the email to finish creating your account.`,
-      ),
-    ).toBeVisible();
-
-    // Fetch the confirmation email and extract the confirmation link
-    const email = await client.waitForEmail();
-    const confirmLink = email.links.find((link) =>
-      link.href.includes("/magic-link-landing"),
-    );
-    expect(confirmLink).toBeTruthy();
-
-    // Transform the link to the correct base URL for the test environment
+    // Sign up directly on the /signup page with email + password, in a
+    // separate context with no inherited cookies (custom contexts do not
+    // inherit baseURL, so use absolute URLs).
     const baseUrl = getDashboardBaseUrl();
-    const transformedConfirmUrl = confirmLink!.href.replace(
-      /^https?:\/\/localhost:\d+/,
-      baseUrl,
+    const { page: signupPage, context: signupContext } =
+      await customContextPageProvider({ storageState: undefined });
+    await signupPage.goto(`${baseUrl}/signup`);
+    // Submits the form and asserts the app asks to confirm via the emailed link
+    const submittedAt = await submitPasswordSignup(
+      signupPage,
+      signupEmail,
+      signupPassword,
     );
 
-    // Confirm the sign-up and assert the new user lands in the dashboard
-    await page.goto(transformedConfirmUrl);
-    await page.getByRole("button", { name: "Confirm Signup" }).click();
-    await expect(page.getByRole("button", { name: signupEmail })).toBeVisible({
-      timeout: 15000,
-    });
+    // Confirm the sign-up from the email and assert the new user is signed in
+    await confirmSignupFromEmail(signupPage, client, signupEmail, submittedAt);
     // The shared Sessions landing is ready for the new user to start a session.
-    await expectSessionCreationViewReady(page);
+    await expectSessionCreationViewReady(signupPage);
 
     // Open profile settings and assert the confirmed email is not flagged as
     // unverified. The profile only shows a "Not verified" badge for unconfirmed
     // emails; a verified email has no badge.
-    await page.getByRole("button", { name: signupEmail }).click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
-    await expect(page).toHaveURL(/\/sessions#settings\/profile$/);
-    const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+    await signupPage
+      .getByRole("button", { name: signupEmail, exact: true })
+      .click();
+    await signupPage.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(signupPage).toHaveURL(/\/sessions#settings\/profile$/);
+    const settingsDialog = signupPage.getByRole("dialog", { name: "Settings" });
     await expect(
       settingsDialog.getByRole("heading", { name: "Profile", exact: true }),
     ).toBeVisible();
@@ -72,15 +69,17 @@ test.describe("Signup with Password", () => {
     await expect(settingsDialog.getByText(/not verified/i)).not.toBeVisible();
 
     // Sign out (clear the session) and verify the password set during sign-up works
-    await context.clearCookies();
-    await page.goto("/login");
-    await page.getByRole("textbox", { name: /email/i }).fill(signupEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("textbox", { name: "Password" }).fill(signupPassword);
-    await clickPasswordLoginButton(page);
-    await expect(page.getByRole("button", { name: signupEmail })).toBeVisible({
-      timeout: 15000,
-    });
+    await signupContext.clearCookies();
+    await signupPage.goto(`${baseUrl}/login`);
+    await signupPage.getByRole("textbox", { name: /email/i }).fill(signupEmail);
+    await signupPage.getByRole("button", { name: "Continue" }).click();
+    await signupPage
+      .getByRole("textbox", { name: "Password" })
+      .fill(signupPassword);
+    await clickPasswordLoginButton(signupPage);
+    await expect(
+      signupPage.getByRole("button", { name: signupEmail, exact: true }),
+    ).toBeVisible({ timeout: 15000 });
   });
 
   test("cannot log in before confirming the email", async ({ page }) => {
