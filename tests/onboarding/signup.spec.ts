@@ -37,7 +37,7 @@ test.describe("Signup with Password", () => {
     const { page: signupPage, context: signupContext } =
       await customContextPageProvider({ storageState: undefined });
     await signupPage.goto(`${baseUrl}/signup`);
-    // The app tells the user to confirm via the email that was just sent
+    // Submits the form and asserts the app asks to confirm via the emailed link
     const submittedAt = await submitPasswordSignup(
       signupPage,
       signupEmail,
